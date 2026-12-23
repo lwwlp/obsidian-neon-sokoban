@@ -444,6 +444,11 @@ class Game:
                 self.robot_sprites[(direction, True)] = pg.transform.rotate(im, angle) if angle else im
         if "crate" in self.metal:
             self.crate_sprites["amber"] = self.metal["crate"]
+        self.crate_sprites["blue"] = self.crate_sprites["amber"]
+        for color in ("blue", "green"):
+            path = ASSETS / "crystal" / f"crystal_{color}.png"
+            if path.exists():
+                self.crate_sprites[color] = pg.image.load(str(path))
         for direction in ("up", "down", "left", "right"):
             im = self.metal.get("robot_" + direction)
             if im:
@@ -578,7 +583,7 @@ class Game:
                 if (x,y) in self.walls:
                     self.draw_wall(wall_layer,light_layer,x,y)
             top=max(0,int(self.project(0,y)[1]-self.WALL_H-4))
-            bottom=min(H,int(self.project(0,y+1)[1]+4))
+            bottom=min(H,int(self.project(0,y+1)[1]+12*self.tile_scale+4))
             area=pg.Rect(0,top,W,bottom-top)
             self.wall_rows[y]=(wall_layer.subsurface(area).copy(),light_layer.subsurface(area).copy(),top)
 
@@ -870,6 +875,8 @@ class Game:
         pulse=.5+.5*math.sin(self.anim_time*2.6+x*.7+y*.5)
         self.blit_glow(glow_surf,(px,py+2*scale),GREEN,max(5,round((48 if occupied else 37)*scale)),
                        strength=(.65 if occupied else .28)+.05*pulse)
+        if occupied:
+            return
         if "target" in self.metal:
             im=self._get_scaled(("target",occupied),self.metal["target"],
                 max(1,round((64 if occupied else 56)*scale)),max(1,round((64 if occupied else 56)*scale)))
@@ -901,6 +908,15 @@ class Game:
         pg.draw.rect(surf,(66,229,102),center,2)
 
     def draw_wall(self, surf, glow_surf, x, y):
+        if "wall_square_0" in self.metal:
+            bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
+                     if (x+dx,y+dy) in self.walls)
+            scale=self.tile_scale
+            im=self._get_scaled(("square_wall",bits),self.metal[f"wall_square_{bits}"],
+                                max(1,round(76*scale)),max(1,round(86*scale)))
+            px,py=self.project(x,y)
+            surf.blit(im,(round(px),round(py)))
+            return
         if "wall_0" in self.metal:
             bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
                      if (x+dx,y+dy) in self.walls)
@@ -922,8 +938,9 @@ class Game:
         cx, cy = gx + 0.5, gy + 0.5
         scale = self.tile_scale
         px, py = self.project(cx, cy, 0)
-        color = AMBER
-        pulse = 0.5 + 0.5 * math.sin(self.anim_time * 3.8 + gx + gy)
+        from crate_effects import crate_glow_color, crate_glow_strength, draw_crate_effect
+        color = crate_glow_color(on_goal)
+        strength = crate_glow_strength(self.anim_time, gx+gy, on_goal)
 
         # 地面软阴影
         sw, sh = round(59 * scale), round(14 * scale)
@@ -936,25 +953,17 @@ class Game:
             glow_surf,
             (px, py),
             color,
-            max(5, round(28 * scale)),
-            strength=0.16 + 0.04 * pulse,
+            max(5, round((28 if on_goal else 44) * scale)),
+            strength=strength,
         )
 
         # 高精预渲染贴图
-        key = "amber"
+        key = "green" if on_goal else "blue"
         w = max(1,round(60*scale))
         h = max(1,round(60*scale))
         im = self._get_scaled(("crate", key), self.crate_sprites[key], w, h)
         surf.blit(im, im.get_rect(center=(round(px), round(py))))
-        from crate_effects import draw_crate_effect
         draw_crate_effect(surf, (px, py), scale, self.anim_time, on_goal, gx+gy)
-        if on_goal:
-            # The socket remains visible around the amber crate.
-            for sx in (-1,1):
-                a=(px+sx*30*scale,py+19*scale)
-                line(surf,(24,112,51),a,(px+sx*30*scale,py+7*scale),max(1,round(5*scale)))
-                line(surf,GREEN,a,(px+sx*30*scale,py+7*scale),max(1,round(2*scale)))
-                line(surf,GREEN,a,(px+sx*19*scale,py+19*scale),max(1,round(2*scale)))
 
     def draw_robot(self, surf, glow_surf, gx, gy):
         cx, cy = gx + 0.5, gy + 0.52
@@ -964,20 +973,23 @@ class Game:
         bob = math.sin(self.anim_time * 4.5) * 1.6 * scale
 
         # 地面投影
-        sw, sh = round(54 * scale), round(16 * scale)
+        sw, sh = max(2,round(48 * scale)), max(2,round(10 * scale))
         shadow = pg.Surface((sw, sh), pg.SRCALPHA)
-        pg.draw.ellipse(shadow, (3, 8, 12, 185), (0, 0, sw, sh))
-        surf.blit(shadow, (round(px - sw / 2), round(py + 2 * scale)))
+        for i in range(7):
+            r=pg.Rect(0,0,max(1,round(sw*(1-i*.11))),max(1,round(sh*(1-i*.11))))
+            r.center=(sw//2,sh//2)
+            pg.draw.ellipse(shadow,(3,8,12,25+i*20),r)
+        surf.blit(shadow, (round(px - sw / 2), round(py + 21 * scale)))
 
         # 脚底与面罩青色霓虹微光
-        self.blit_glow(glow_surf, (px, py - 2), CYAN, round(40 * scale), strength=0.28)
-        self.blit_glow(glow_surf, (px, py - 42 * scale + bob), CYAN, round(24 * scale), strength=0.22)
+        self.blit_glow(glow_surf, (px, py + 6*scale), CYAN, round(40 * scale), strength=0.28)
+        self.blit_glow(glow_surf, (px, py - 34 * scale + bob), CYAN, round(24 * scale), strength=0.22)
 
         key = (self.facing, self.pushing)
-        w = max(1,round(72*scale))
-        h = max(1,round(67*scale))
+        w = max(1,round(68*scale))
+        h = max(1,round(64*scale))
         im = self._get_scaled(("robot", key), self.robot_sprites[key], w, h)
-        surf.blit(im, im.get_rect(midbottom=(round(px), round(py + 15 * scale + bob))))
+        surf.blit(im, im.get_rect(midbottom=(round(px), round(py + 26 * scale + bob))))
 
     # ------------------------------------------------------------------
     # HUD、顶部斜角栏、底部 3D 实体物理按钮

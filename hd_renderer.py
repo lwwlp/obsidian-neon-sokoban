@@ -87,18 +87,21 @@ class HDRenderer:
         for x,y in g.walls:
             bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
                      if (x+dx,y+dy) in g.walls)
-            src=g.metal.get(f"wall_{bits}")
+            square=g.metal.get(f"wall_square_{bits}")
+            src=square or g.metal.get(f"wall_{bits}")
             if src:
                 k=g.tile_scale*self.scale
-                im=self.image(src,(76*k,89*k))
+                im=self.image(src,(76*k,(86 if square else 89)*k))
                 px,py=g.project(x,y)
-                self.walls[x,y]=(im,self.point((px,py-14*g.tile_scale)))
+                self.walls[x,y]=(im,self.point((px,py if square else py-14*g.tile_scale)))
 
     def goal(self,g,s,x,y):
         px,py=g.project(x+.5,y+.5,1)
         k=g.tile_scale
         occupied=(x,y) in g.boxes
         self.glow(g,s,(px,py+2*k),GREEN,max(5,round((48 if occupied else 37)*k)),.65 if occupied else .3)
+        if occupied:
+            return
         src=g.metal.get("target")
         if src:
             w,h=(64,64) if occupied else (56,56)
@@ -114,26 +117,22 @@ class HDRenderer:
     def crate(self,g,s,x,y,on_goal):
         px,py=g.project(x+.5,y+.5)
         k=g.tile_scale
+        from crate_effects import crate_glow_color, crate_glow_strength, draw_crate_effect
         self.shadow(s,(px,py+10*k),59*k,14*k)
-        self.glow(g,s,(px,py),AMBER,max(5,round(28*k)),.18)
+        self.glow(g,s,(px,py),crate_glow_color(on_goal),max(5,round(44*k)),
+                  crate_glow_strength(g.anim_time,x+y,on_goal))
         # Keep the entire sprite inside the projected floor cell.
-        self.blit(s,g.crate_sprites["amber"],(px-30*k,py-30*k,60*k,60*k))
-        from crate_effects import draw_crate_effect
+        self.blit(s,g.crate_sprites["green" if on_goal else "blue"],(px-30*k,py-30*k,60*k,60*k))
         draw_crate_effect(s,self.point((px,py)),k*self.scale,g.anim_time,on_goal,x+y)
-        if on_goal:
-            for sx in (-1,1):
-                a=(px+sx*30*k,py+19*k)
-                self.line(s,GREEN,a,(a[0],py+7*k),2*k)
-                self.line(s,GREEN,a,(px+sx*19*k,a[1]),2*k)
 
     def robot(self,g,s,x,y):
         px,py=g.project(x+.5,y+.52)
         k=g.tile_scale
         bob=math.sin(g.anim_time*4.5)*1.6*k
-        self.shadow(s,(px,py+7*k),54*k,16*k)
-        self.glow(g,s,(px,py-2*k),CYAN,max(5,round(40*k)),.28)
+        self.shadow(s,(px,py+26*k),48*k,10*k)
+        self.glow(g,s,(px,py+6*k),CYAN,max(5,round(40*k)),.28)
         src=g.robot_sprites[g.facing,g.pushing]
-        self.blit(s,src,(px-36*k,py+15*k+bob-67*k,72*k,67*k))
+        self.blit(s,src,(px-34*k,py+26*k+bob-64*k,68*k,64*k))
 
     def shadow(self,s,center,width,height):
         w=max(2,round(width*self.scale))

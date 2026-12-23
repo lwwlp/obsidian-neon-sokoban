@@ -1,52 +1,42 @@
-"""Cell-bounded animated lighting for energy crates."""
+"""Animated light for the faceted crystal crates."""
 import math
 import pygame as pg
 
+CRYSTAL_BLUE = (76, 155, 255)
+CRYSTAL_GREEN = (52, 255, 153)
+
+
+def crate_glow_color(on_goal):
+    return CRYSTAL_GREEN if on_goal else CRYSTAL_BLUE
+
+
+def crate_glow_strength(time, phase=0, on_goal=False):
+    # Quantization bounds the number of cached glow textures.
+    pulse = .5 + .5*math.sin(time*(2.8 if on_goal else 2.1) + phase*.13)
+    return .24 + round(pulse*12)*.035
+
 
 def draw_crate_effect(surface, center, scale, time, on_goal, phase=0):
-    # All effects stay inside the 76 × 76 floor cell.
-    side = max(4, round(72 * scale))
+    side = max(4, round(72*scale))
+    k = side/72
     layer = pg.Surface((side, side), pg.SRCALPHA)
-    k = side / 72
+    t = time + phase*.13
+    tint = (128, 255, 190) if on_goal else (143, 216, 255)
+    pulse = .5 + .5*math.sin(t*(2.8 if on_goal else 2.1))
 
-    def rect(inset):
-        n = round(inset * k)
-        return pg.Rect(n, n, max(1, side - 2*n), max(1, side - 2*n))
-
-    def point(x, y):
+    def p(x, y):
         return round(x*k), round(y*k)
 
-    t = time + phase * .13
-    if on_goal:
-        # A slow green breathing socket and two expanding square waves.
-        pulse = .5 + .5*math.sin(t*3)
-        pg.draw.rect(layer, (45, 255, 135, round(35+50*pulse)),
-                     rect(2), max(1, round(2*k)), border_radius=round(7*k))
-        for offset in (0, .5):
-            progress = (t*.65 + offset) % 1
-            inset = 12 - 10*progress
-            alpha = round(105*(1-progress))
-            pg.draw.rect(layer, (75, 255, 155, alpha), rect(inset),
-                         max(1, round(2*k)), border_radius=round(6*k))
-        for i in range(4):
-            progress = (t*.8+i*.25) % 1
-            x = 9 + i*18 + math.sin(t*2+i)*2
-            y = 61 - 48*progress
-            pg.draw.circle(layer, (110, 255, 173, round(150*math.sin(math.pi*progress))),
-                           point(x, y), max(1, round(1.5*k)))
-    else:
-        # A short amber highlight travels clockwise around the casing.
-        corners = ((8, 8), (64, 8), (64, 64), (8, 64))
-        def perimeter(u):
-            v = (u % 1)*4
-            i = int(v)
-            f = v-i
-            a, b = corners[i], corners[(i+1) % 4]
-            return point(a[0]+(b[0]-a[0])*f, a[1]+(b[1]-a[1])*f)
-        u = t*.22
-        for j in range(10):
-            pg.draw.line(layer, (255, 185, 65, round(125*(1-j/10))),
-                         perimeter(u-j*.006), perimeter(u-(j+1)*.006),
-                         max(1, round(2*k)))
-        pg.draw.circle(layer, (255, 236, 165, 190), perimeter(u), max(1, round(2*k)))
-    surface.blit(layer, layer.get_rect(center=(round(center[0]), round(center[1]))))
+    # A gentle moving reflection across the front pane.
+    x = 18 + (math.sin(t*1.3)*.5+.5)*26
+    pg.draw.polygon(layer, (*tint, round(8+20*pulse)),
+                    [p(x,22), p(x+5,22), p(x+22,50), p(x+16,50)])
+    # Two twinkling points on the polished edges.
+    for i,(x,y) in enumerate(((13,17),(56,55))):
+        shine = (.5+.5*math.sin(t*3.2+i*2.4))**3
+        r = 1+3*shine
+        col = (*tint, round(35+205*shine))
+        pg.draw.polygon(layer, col, [p(x-r,y),p(x,y-r),p(x+r,y),p(x,y+r)])
+        pg.draw.line(layer, (235,255,255,round(40+180*shine)),
+                     p(x-r*1.5,y),p(x+r*1.5,y),max(1,round(k*.7)))
+    surface.blit(layer, layer.get_rect(center=(round(center[0]),round(center[1]))))
