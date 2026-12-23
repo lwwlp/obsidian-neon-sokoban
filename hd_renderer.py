@@ -1,0 +1,254 @@
+"""Native-pixel renderer for resizable and 1080p game windows."""
+import math
+import pygame as pg
+
+CYAN=(72,232,255)
+GREEN=(56,255,148)
+AMBER=(255,168,46)
+DIM=(118,154,170)
+WHITE=(224,246,255)
+
+
+class HDRenderer:
+    def __init__(self):
+        self.size=None
+        self.cache={}
+        self.board_key=None
+        self.floor=None
+        self.back=None
+
+    def setup(self,size):
+        if size==self.size:
+            return
+        self.size=size
+        w,h=size
+        self.scale=min(w/1200,h/780)
+        self.ox=(w-1200*self.scale)/2
+        self.oy=(h-780*self.scale)/2
+        self.cache.clear()
+        self.board_key=None
+
+    def point(self,p):
+        return round(self.ox+p[0]*self.scale),round(self.oy+p[1]*self.scale)
+
+    def rect(self,r):
+        r=pg.Rect(r)
+        a=self.point(r.topleft); b=self.point(r.bottomright)
+        return pg.Rect(a,(max(1,b[0]-a[0]),max(1,b[1]-a[1])))
+
+    def image(self,src,size):
+        size=(max(1,round(size[0])),max(1,round(size[1])))
+        key=(id(src),size)
+        if key not in self.cache:
+            self.cache[key]=pg.transform.smoothscale(src,size)
+        return self.cache[key]
+
+    def blit(self,s,src,rect):
+        r=self.rect(rect)
+        s.blit(self.image(src,r.size),r.topleft)
+
+    def label(self,g,s,text,pos,size,color,center=False,right=False):
+        font=g.font(max(8,round(size*self.scale)))
+        im=font.render(str(text),True,color)
+        shadow=font.render(str(text),True,(4,9,13))
+        p=self.point(pos)
+        r=im.get_rect(center=p) if center else im.get_rect(topright=p) if right else im.get_rect(topleft=p)
+        s.blit(shadow,r.move(0,max(1,round(2*self.scale))))
+        s.blit(im,r)
+
+    def line(self,s,color,a,b,width=1):
+        pg.draw.line(s,color,self.point(a),self.point(b),max(1,round(width*self.scale)))
+
+    def glow(self,g,s,pos,color,radius,strength):
+        src=g.get_glow(color,radius,strength)
+        d=max(2,round(radius*2*self.scale))
+        im=self.image(src,(d,d))
+        r=im.get_rect(center=self.point(pos))
+        s.blit(im,r,special_flags=pg.BLEND_RGBA_ADD)
+
+    def board(self,g):
+        key=(g.level,self.size,g.tile_scale)
+        if self.board_key==key:
+            return
+        self.board_key=key
+        self.back=pg.Surface(self.size,depth=32)
+        self.back.fill((6,11,16))
+        frame=g.metal.get("frame_hd",g.metal.get("frame"))
+        if frame:
+            self.blit(self.back,frame,(0,0,1200,780))
+        self.floor=self.back
+        self.walls={}
+        for x,y in g.floor | g.walls:
+            a=g.project(x,y); b=g.project(x+1,y+1)
+            p=self.point(a); q=self.point(b)
+            src=g.metal.get("floor_"+str((x*7+y*3+x*y)%4))
+            if src:
+                self.floor.blit(self.image(src,(q[0]-p[0],q[1]-p[1])),p)
+        for x,y in g.walls:
+            bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
+                     if (x+dx,y+dy) in g.walls)
+            src=g.metal.get(f"wall_{bits}")
+            if src:
+                k=g.tile_scale*self.scale
+                im=self.image(src,(76*k,89*k))
+                px,py=g.project(x,y)
+                self.walls[x,y]=(im,self.point((px,py-14*g.tile_scale)))
+
+    def goal(self,g,s,x,y):
+        px,py=g.project(x+.5,y+.5,1)
+        k=g.tile_scale
+        occupied=(x,y) in g.boxes
+        self.glow(g,s,(px,py+2*k),GREEN,max(5,round((48 if occupied else 37)*k)),.65 if occupied else .3)
+        src=g.metal.get("target")
+        if src:
+            w,h=(64,64) if occupied else (56,56)
+            self.blit(s,src,(px-w*k/2,py+2*k-h*k/2,w*k,h*k))
+        for sx in (-1,1):
+            for sy in (-1,1):
+                a=(px+sx*16*k,py+2*k+sy*13*k)
+                self.line(s,(65,246,108),a,(px+sx*10*k,a[1]),2*k)
+                self.line(s,(65,246,108),a,(a[0],py+2*k+sy*8*k),2*k)
+        r=self.rect((px-5*k,py-3*k,10*k,10*k))
+        pg.draw.rect(s,(70,223,103),r,max(1,round(self.scale*k)))
+
+    def crate(self,g,s,x,y,on_goal):
+        px,py=g.project(x+.5,y+.5)
+        k=g.tile_scale
+        self.shadow(s,(px,py+10*k),59*k,14*k)
+        self.glow(g,s,(px,py),AMBER,max(5,round(28*k)),.18)
+        # Keep the entire sprite inside the projected floor cell.
+        self.blit(s,g.crate_sprites["amber"],(px-30*k,py-30*k,60*k,60*k))
+        from crate_effects import draw_crate_effect
+        draw_crate_effect(s,self.point((px,py)),k*self.scale,g.anim_time,on_goal,x+y)
+        if on_goal:
+            for sx in (-1,1):
+                a=(px+sx*30*k,py+19*k)
+                self.line(s,GREEN,a,(a[0],py+7*k),2*k)
+                self.line(s,GREEN,a,(px+sx*19*k,a[1]),2*k)
+
+    def robot(self,g,s,x,y):
+        px,py=g.project(x+.5,y+.52)
+        k=g.tile_scale
+        bob=math.sin(g.anim_time*4.5)*1.6*k
+        self.shadow(s,(px,py+7*k),54*k,16*k)
+        self.glow(g,s,(px,py-2*k),CYAN,max(5,round(40*k)),.28)
+        src=g.robot_sprites[g.facing,g.pushing]
+        self.blit(s,src,(px-36*k,py+15*k+bob-67*k,72*k,67*k))
+
+    def shadow(self,s,center,width,height):
+        w=max(2,round(width*self.scale))
+        h=max(2,round(height*self.scale))
+        key=("shadow",w,h)
+        if key not in self.cache:
+            im=pg.Surface((w,h),pg.SRCALPHA)
+            for i in range(8):
+                f=1-i/10
+                r=pg.Rect(0,0,max(1,round(w*f)),max(1,round(h*f)))
+                r.center=(w//2,h//2)
+                pg.draw.ellipse(im,(2,7,11,20+i*17),r)
+            self.cache[key]=im
+        im=self.cache[key]
+        s.blit(im,im.get_rect(center=self.point(center)))
+
+    def button(self,g,s,r,title,hint,hover=False,pressed=False):
+        src=g.metal.get("button")
+        if src:
+            self.blit(s,src,(r.x,r.y+(3 if pressed else 0),r.width,r.height+8))
+        text={"UNDO":"撤销","RESET":"重置","LEVELS":"关卡","NEXT LEVEL":"下一关"}.get(title.strip("[]"),title)
+        self.label(g,s,text,(r.centerx,r.centery-2+(3 if pressed else 0)),20,WHITE,center=True)
+        self.label(g,s,hint,(r.right-16,r.y+9),10,DIM,center=True)
+        if title in ("UNDO","RESET","LEVELS"):
+            x,y=self.point((r.x+25,r.centery-2))
+            k=self.scale
+            if title=="LEVELS":
+                for dx in (-5,2):
+                    for dy in (-5,2):
+                        pg.draw.rect(s,CYAN,(x+round(dx*k),y+round(dy*k),max(1,round(5*k)),max(1,round(5*k))))
+            else:
+                d=max(4,round(14*k))
+                pg.draw.arc(s,CYAN,(x-d//2,y-d//2,d,d),.2,5.2,max(1,round(2*k)))
+        if hover:
+            pg.draw.rect(s,CYAN,self.rect(r.inflate(-8,-8)),max(1,round(self.scale)),border_radius=max(1,round(6*self.scale)))
+
+    def hud(self,g,s):
+        L=lambda text,pos,size,color,**kw:self.label(g,s,text,pos,size,color,**kw)
+        from level_data import LEVEL_NAMES
+        L(f"关卡 {g.level+1:02d} · {LEVEL_NAMES[g.level]}",(48,38),20,CYAN)
+        L("系统在线",(134,66),12,DIM)
+        L("步数",(422,39),20,WHITE)
+        L(f"{g.moves:02d}",(504,30),34,CYAN)
+        L(f"箱数 {len(g.boxes)}",(550,42),15,DIM)
+        r=self.rect((622,36,152,30))
+        pg.draw.rect(s,(38,26,12),r,border_radius=max(1,round(5*self.scale)))
+        pg.draw.rect(s,(188,102,22),r,max(1,round(2*self.scale)),border_radius=max(1,round(5*self.scale)))
+        best=g.best_scores.get(g.level)
+        L(f"最佳步数 {best if best is not None else '--'}",(698,51),14,AMBER,center=True)
+        done=len(g.boxes & g.goals); total=len(g.goals)
+        L("归位",(1092,38),18,DIM,right=True)
+        L(f"{done}/{total}",(1152,34),24,GREEN if done==total else CYAN,right=True)
+        n=min(total,8)
+        for i in range(n):
+            r=self.rect((1152-n*16+i*16,68,12,6))
+            pg.draw.rect(s,GREEN if i<round(done/total*n) else (24,42,52),r)
+
+    def modal(self,g,s):
+        overlay=pg.Surface(self.size,pg.SRCALPHA)
+        overlay.fill((3,8,13,196)); s.blit(overlay,(0,0))
+        r=self.rect((250,190,700,400) if g.menu and not g.won else (356,226,488,300))
+        pg.draw.rect(s,(16,28,37),r,border_radius=round(14*self.scale))
+        pg.draw.rect(s,CYAN,r,max(1,round(2*self.scale)),border_radius=round(14*self.scale))
+        L=lambda text,pos,size,color:self.label(g,s,text,pos,size,color,center=True)
+        if g.won:
+            from level_data import PUSH_BOUNDS, LEVELS
+            L("核心已稳定",(600,282),30,GREEN)
+            L(f"步数 {g.moves} / 推箱下界 {PUSH_BOUNDS[g.level]}",(600,336),17,CYAN)
+            self.button(g,s,pg.Rect(476,386,248,46),"关卡列表" if g.level==len(LEVELS)-1 else "NEXT LEVEL","回车")
+            L("按 Esc 重玩本关",(600,482),14,DIM)
+        else:
+            from level_data import LEVEL_NAMES, LEVELS
+            L("选择关卡",(600,230),28,CYAN)
+            for slot in range(10):
+                i=g.menu_page*10+slot
+                if i>=len(LEVELS): break
+                r=g.level_button(slot)
+                self.button(g,s,r,f"第 {i+1:02d} 关",str((slot+1)%10))
+                best=g.best_scores.get(i)
+                L(f"最佳 {best}" if best is not None else LEVEL_NAMES[i],(r.centerx,r.bottom+12),12,DIM)
+            a,b=g.page_buttons()
+            self.button(g,s,a,"上一页","←"); self.button(g,s,b,"下一页","→")
+            L(f"第 {g.menu_page+1} / {(len(LEVELS)+9)//10} 页",(600,508),18,CYAN)
+            L("方向键翻页 · 数字选关 · Esc 关闭",(600,558),14,DIM)
+
+    def render(self,g,s):
+        self.setup(s.get_size())
+        self.board(g)
+        s.blit(self.back,(0,0))
+        for x,y in g.goals:
+            self.goal(g,s,x,y)
+        t=1-(1-min(1,g.move_anim))**3
+        p=g.player
+        if g.anim_from_player and g.move_anim<1:
+            p=tuple(a+(b-a)*t for a,b in zip(g.anim_from_player,g.player))
+        items=[(y,0,"wall",x,y,False) for x,y in g.walls]
+        for x,y in g.boxes:
+            dx,dy=x,y
+            if g.anim_box_move and (x,y)==g.anim_box_move[1] and g.move_anim<1:
+                a,b=g.anim_box_move[0]
+                dx=a+(x-a)*t; dy=b+(y-b)*t
+            items.append((dy,1,"crate",dx,dy,(x,y) in g.goals))
+        items.append((p[1]+.04,2,"robot",p[0],p[1],False))
+        for _,_,kind,x,y,flag in sorted(items,key=lambda v:(v[0],v[1])):
+            if kind=="wall":
+                entry=self.walls.get((x,y))
+                if entry: s.blit(*entry)
+            elif kind=="crate":
+                self.crate(g,s,x,y,flag)
+            else:
+                self.robot(g,s,x,y)
+        for p in g.particles:
+            pg.draw.circle(s,p["color"],self.point((p["x"],p["y"])),max(1,round(p["size"]*self.scale*p["life"]/p["max_life"])))
+        self.hud(g,s)
+        for r,title,hint in zip(g.buttons,("UNDO","RESET","LEVELS"),("Z","R","ESC")):
+            self.button(g,s,r,title,hint,hover=r.collidepoint(g.mousepos()),pressed=g.pressed_btn==g.buttons.index(r))
+        if g.menu or g.won:
+            self.modal(g,s)
