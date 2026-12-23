@@ -67,7 +67,7 @@ class HDRenderer:
         s.blit(im,r,special_flags=pg.BLEND_RGBA_ADD)
 
     def board(self,g):
-        key=(g.level,self.size,g.tile_scale)
+        key=(g.level,self.size,g.tile_scale,g.theme)
         if self.board_key==key:
             return
         self.board_key=key
@@ -87,7 +87,9 @@ class HDRenderer:
         for x,y in g.walls:
             bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
                      if (x+dx,y+dy) in g.walls)
-            square=g.metal.get(f"wall_square_{bits}")
+            variant=(x*7+y*11+x*y)%3 if g.theme!="obsidian" else 0
+            suffix=f"_v{variant}" if variant else ""
+            square=g.metal.get(f"wall_square_{bits}{suffix}")
             src=square or g.metal.get(f"wall_{bits}")
             if src:
                 k=g.tile_scale*self.scale
@@ -99,7 +101,7 @@ class HDRenderer:
         px,py=g.project(x+.5,y+.5,1)
         k=g.tile_scale
         occupied=(x,y) in g.boxes
-        self.glow(g,s,(px,py+2*k),GREEN,max(5,round((48 if occupied else 37)*k)),.65 if occupied else .3)
+        self.glow(g,s,(px,py+2*k),g.goal_color,max(5,round((48 if occupied else 37)*k)),.65 if occupied else .3)
         if occupied:
             return
         src=g.metal.get("target")
@@ -109,28 +111,28 @@ class HDRenderer:
         for sx in (-1,1):
             for sy in (-1,1):
                 a=(px+sx*16*k,py+2*k+sy*13*k)
-                self.line(s,(65,246,108),a,(px+sx*10*k,a[1]),2*k)
-                self.line(s,(65,246,108),a,(a[0],py+2*k+sy*8*k),2*k)
+                self.line(s,g.goal_color,a,(px+sx*10*k,a[1]),2*k)
+                self.line(s,g.goal_color,a,(a[0],py+2*k+sy*8*k),2*k)
         r=self.rect((px-5*k,py-3*k,10*k,10*k))
-        pg.draw.rect(s,(70,223,103),r,max(1,round(self.scale*k)))
+        pg.draw.rect(s,g.goal_color,r,max(1,round(self.scale*k)))
 
     def crate(self,g,s,x,y,on_goal):
         px,py=g.project(x+.5,y+.5)
         k=g.tile_scale
         from crate_effects import crate_glow_color, crate_glow_strength, draw_crate_effect
         self.shadow(s,(px,py+10*k),59*k,14*k)
-        self.glow(g,s,(px,py),crate_glow_color(on_goal),max(5,round(44*k)),
+        self.glow(g,s,(px,py),crate_glow_color(on_goal,g.theme),max(5,round(44*k)),
                   crate_glow_strength(g.anim_time,x+y,on_goal))
         # Keep the entire sprite inside the projected floor cell.
         self.blit(s,g.crate_sprites["green" if on_goal else "blue"],(px-30*k,py-30*k,60*k,60*k))
-        draw_crate_effect(s,self.point((px,py)),k*self.scale,g.anim_time,on_goal,x+y)
+        draw_crate_effect(s,self.point((px,py)),k*self.scale,g.anim_time,on_goal,x+y,g.theme)
 
     def robot(self,g,s,x,y):
         px,py=g.project(x+.5,y+.52)
         k=g.tile_scale
         bob=math.sin(g.anim_time*4.5)*1.6*k
         self.shadow(s,(px,py+26*k),48*k,10*k)
-        self.glow(g,s,(px,py+6*k),CYAN,max(5,round(40*k)),.28)
+        self.glow(g,s,(px,py+6*k),g.accent,max(5,round(40*k)),.28)
         src=g.robot_sprites[g.facing,g.pushing]
         self.blit(s,src,(px-34*k,py+26*k+bob-64*k,68*k,64*k))
 
@@ -153,29 +155,34 @@ class HDRenderer:
         src=g.metal.get("button")
         if src:
             self.blit(s,src,(r.x,r.y+(3 if pressed else 0),r.width,r.height+8))
-        text={"UNDO":"撤销","RESET":"重置","LEVELS":"关卡","NEXT LEVEL":"下一关"}.get(title.strip("[]"),title)
+        text={"UNDO":"撤销","RESET":"重置","LEVELS":"关卡","NEXT LEVEL":"下一关",
+              "THEME":"切换主题"}.get(title.strip("[]"),title)
         self.label(g,s,text,(r.centerx,r.centery-2+(3 if pressed else 0)),20,WHITE,center=True)
         self.label(g,s,hint,(r.right-16,r.y+9),10,DIM,center=True)
+        if title == "THEME":
+            x,y=self.point((r.x+25,r.centery-2))
+            pg.draw.circle(s,g.accent,(x,y),max(2,round(7*self.scale)),max(1,round(2*self.scale)))
+            pg.draw.circle(s,g.goal_color,(x,y),max(1,round(3*self.scale)))
         if title in ("UNDO","RESET","LEVELS"):
             x,y=self.point((r.x+25,r.centery-2))
             k=self.scale
             if title=="LEVELS":
                 for dx in (-5,2):
                     for dy in (-5,2):
-                        pg.draw.rect(s,CYAN,(x+round(dx*k),y+round(dy*k),max(1,round(5*k)),max(1,round(5*k))))
+                        pg.draw.rect(s,g.accent,(x+round(dx*k),y+round(dy*k),max(1,round(5*k)),max(1,round(5*k))))
             else:
                 d=max(4,round(14*k))
-                pg.draw.arc(s,CYAN,(x-d//2,y-d//2,d,d),.2,5.2,max(1,round(2*k)))
+                pg.draw.arc(s,g.accent,(x-d//2,y-d//2,d,d),.2,5.2,max(1,round(2*k)))
         if hover:
-            pg.draw.rect(s,CYAN,self.rect(r.inflate(-8,-8)),max(1,round(self.scale)),border_radius=max(1,round(6*self.scale)))
+            pg.draw.rect(s,g.accent,self.rect(r.inflate(-8,-8)),max(1,round(self.scale)),border_radius=max(1,round(6*self.scale)))
 
     def hud(self,g,s):
         L=lambda text,pos,size,color,**kw:self.label(g,s,text,pos,size,color,**kw)
         from level_data import LEVEL_NAMES
-        L(f"关卡 {g.level+1:02d} · {LEVEL_NAMES[g.level]}",(48,38),20,CYAN)
-        L("系统在线",(134,66),12,DIM)
+        L(f"关卡 {g.level+1:02d} · {LEVEL_NAMES[g.level]}",(48,38),20,g.accent)
+        L(g.theme_title,(134,66),12,DIM)
         L("步数",(422,39),20,WHITE)
-        L(f"{g.moves:02d}",(504,30),34,CYAN)
+        L(f"{g.moves:02d}",(504,30),34,g.accent)
         L(f"箱数 {len(g.boxes)}",(550,42),15,DIM)
         r=self.rect((622,36,152,30))
         pg.draw.rect(s,(38,26,12),r,border_radius=max(1,round(5*self.scale)))
@@ -184,28 +191,28 @@ class HDRenderer:
         L(f"最佳步数 {best if best is not None else '--'}",(698,51),14,AMBER,center=True)
         done=len(g.boxes & g.goals); total=len(g.goals)
         L("归位",(1092,38),18,DIM,right=True)
-        L(f"{done}/{total}",(1152,34),24,GREEN if done==total else CYAN,right=True)
+        L(f"{done}/{total}",(1152,34),24,g.goal_color if done==total else g.accent,right=True)
         n=min(total,8)
         for i in range(n):
             r=self.rect((1152-n*16+i*16,68,12,6))
-            pg.draw.rect(s,GREEN if i<round(done/total*n) else (24,42,52),r)
+            pg.draw.rect(s,g.goal_color if i<round(done/total*n) else (24,42,52),r)
 
     def modal(self,g,s):
         overlay=pg.Surface(self.size,pg.SRCALPHA)
         overlay.fill((3,8,13,196)); s.blit(overlay,(0,0))
         r=self.rect((250,190,700,400) if g.menu and not g.won else (356,226,488,300))
         pg.draw.rect(s,(16,28,37),r,border_radius=round(14*self.scale))
-        pg.draw.rect(s,CYAN,r,max(1,round(2*self.scale)),border_radius=round(14*self.scale))
+        pg.draw.rect(s,g.accent,r,max(1,round(2*self.scale)),border_radius=round(14*self.scale))
         L=lambda text,pos,size,color:self.label(g,s,text,pos,size,color,center=True)
         if g.won:
             from level_data import PUSH_BOUNDS, LEVELS
-            L("核心已稳定",(600,282),30,GREEN)
-            L(f"步数 {g.moves} / 推箱下界 {PUSH_BOUNDS[g.level]}",(600,336),17,CYAN)
+            L("核心已稳定",(600,282),30,g.goal_color)
+            L(f"步数 {g.moves} / 推箱下界 {PUSH_BOUNDS[g.level]}",(600,336),17,g.accent)
             self.button(g,s,pg.Rect(476,386,248,46),"关卡列表" if g.level==len(LEVELS)-1 else "NEXT LEVEL","回车")
             L("按 Esc 重玩本关",(600,482),14,DIM)
         else:
             from level_data import LEVEL_NAMES, LEVELS
-            L("选择关卡",(600,230),28,CYAN)
+            L("选择关卡",(600,230),28,g.accent)
             for slot in range(10):
                 i=g.menu_page*10+slot
                 if i>=len(LEVELS): break
@@ -215,13 +222,19 @@ class HDRenderer:
                 L(f"最佳 {best}" if best is not None else LEVEL_NAMES[i],(r.centerx,r.bottom+12),12,DIM)
             a,b=g.page_buttons()
             self.button(g,s,a,"上一页","←"); self.button(g,s,b,"下一页","→")
-            L(f"第 {g.menu_page+1} / {(len(LEVELS)+9)//10} 页",(600,508),18,CYAN)
+            L(f"第 {g.menu_page+1} / {(len(LEVELS)+9)//10} 页",(600,508),18,g.accent)
             L("方向键翻页 · 数字选关 · Esc 关闭",(600,558),14,DIM)
 
     def render(self,g,s):
         self.setup(s.get_size())
         self.board(g)
         s.blit(self.back,(0,0))
+        if g.theme=="deep":
+            # Slow suspended motes, kept away from the HUD.
+            for i in range(24):
+                x=110+(i*137.51+math.sin(g.anim_time*.35+i)*9)%980
+                y=125+(i*79.3-g.anim_time*(3+i%4))%540
+                pg.draw.circle(s,(27,87,79),self.point((x,y)),max(1,round(self.scale*(1+i%2)*.65)))
         for x,y in g.goals:
             self.goal(g,s,x,y)
         t=1-(1-min(1,g.move_anim))**3
@@ -247,7 +260,7 @@ class HDRenderer:
         for p in g.particles:
             pg.draw.circle(s,p["color"],self.point((p["x"],p["y"])),max(1,round(p["size"]*self.scale*p["life"]/p["max_life"])))
         self.hud(g,s)
-        for r,title,hint in zip(g.buttons,("UNDO","RESET","LEVELS"),("Z","R","ESC")):
+        for r,title,hint in zip(g.buttons,("UNDO","RESET","LEVELS","THEME"),("Z","R","ESC","T")):
             self.button(g,s,r,title,hint,hover=r.collidepoint(g.mousepos()),pressed=g.pressed_btn==g.buttons.index(r))
         if g.menu or g.won:
             self.modal(g,s)

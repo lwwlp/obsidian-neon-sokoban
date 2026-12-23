@@ -30,7 +30,8 @@ TEXT_DIM = (118, 154, 170)
 TEXT_BRIGHT = (224, 246, 255)
 
 ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "assets"
-SAVE_FILE = Path(__file__).resolve().parent / "best_scores_original.json"
+SAVE_ROOT = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
+SAVE_FILE = SAVE_ROOT / "saves" / "best_scores_original.json"
 
 # ---------------------------------------------------------------------------
 # Original collection, sorted by estimated difficulty.
@@ -463,6 +464,13 @@ class Game:
                 angle = {"left": 5, "right": -5}.get(direction, 0)
                 self.robot_sprites[(direction, True)] = pg.transform.rotate(im, angle) if angle else im
         self.scaled_cache = {}
+        self.base_metal = self.metal.copy()
+        self.base_crystals = self.crate_sprites.copy()
+        self.theme_art = {}
+        self.theme = "obsidian"
+        self.accent = CYAN
+        self.goal_color = GREEN
+        self.theme_title = "曜石霓虹"
 
         # 读取最佳步数记录
         self.best_scores = self._load_best_scores()
@@ -480,18 +488,53 @@ class Game:
 
         # 3D 物理按钮按压状态
         self.pressed_btn = None  # 鼠标按住的按钮索引
-        self.key_flash = [0.0, 0.0, 0.0]  # 快捷键触发后的短暂下沉动画
+        self.key_flash = [0.0, 0.0, 0.0, 0.0]
 
         self.bg_cache = self._build_bg_cache()
         self.board_floor_cache = None
 
         self.buttons = [
-            pg.Rect(254, 703, 208, 44),
-            pg.Rect(496, 703, 208, 44),
-            pg.Rect(738, 703, 208, 44),
+            pg.Rect(222, 703, 180, 44),
+            pg.Rect(414, 703, 180, 44),
+            pg.Rect(606, 703, 180, 44),
+            pg.Rect(798, 703, 180, 44),
         ]
 
         self.load()
+
+    def toggle_theme(self):
+        self.theme = {"obsidian":"lava", "lava":"deep", "deep":"obsidian"}[self.theme]
+        self.metal = self.base_metal.copy()
+        self.crate_sprites = self.base_crystals.copy()
+        if self.theme != "obsidian":
+            if self.theme not in self.theme_art:
+                self.theme_art[self.theme] = {p.stem: pg.image.load(str(p))
+                                             for p in (ASSETS / self.theme).glob("*.png")}
+            art = self.theme_art[self.theme]
+            self.metal.update({k:v for k,v in art.items()
+                               if not k.startswith("crystal_")})
+            for color in ("blue", "green"):
+                self.crate_sprites[color] = art[f"crystal_{color}"]
+            if self.theme == "lava":
+                self.accent = (255, 129, 47)
+                self.goal_color = (52, 228, 255)
+                self.theme_title = "熔岩核心"
+            else:
+                self.accent = (43, 224, 198)
+                self.goal_color = GREEN
+                self.theme_title = "深海遗迹"
+        else:
+            self.accent, self.goal_color = CYAN, GREEN
+            self.theme_title = "曜石霓虹"
+        self.scaled_cache.clear()
+        self.bg_cache = self._build_bg_cache()
+        self.board_floor_cache = self._build_board_floor_cache()
+        self._build_wall_rows()
+        if not self.headless:
+            self.hd.cache.clear()
+            self.hd.board_key = None
+            pg.display.set_caption(f"{self.theme_title} · 推箱子")
+        self.key_flash[3] = .14
 
     def _load_best_scores(self):
         try:
@@ -504,6 +547,7 @@ class Game:
 
     def _save_best_scores(self):
         try:
+            SAVE_FILE.parent.mkdir(parents=True, exist_ok=True)
             SAVE_FILE.write_text(
                 json.dumps({str(k): v for k, v in self.best_scores.items()}, indent=2),
                 encoding="utf-8",
@@ -575,6 +619,9 @@ class Game:
         self.anim_from_player = self.player
         self.anim_box_move = None
         self.board_floor_cache = self._build_board_floor_cache()
+        self._build_wall_rows()
+
+    def _build_wall_rows(self):
         self.wall_rows = {}
         for y in range(self.rows):
             wall_layer=pg.Surface((W,H),pg.SRCALPHA)
@@ -873,7 +920,7 @@ class Game:
         px,py=map(round,self.project(x+.5,y+.5,1))
         scale=self.tile_scale
         pulse=.5+.5*math.sin(self.anim_time*2.6+x*.7+y*.5)
-        self.blit_glow(glow_surf,(px,py+2*scale),GREEN,max(5,round((48 if occupied else 37)*scale)),
+        self.blit_glow(glow_surf,(px,py+2*scale),self.goal_color,max(5,round((48 if occupied else 37)*scale)),
                        strength=(.65 if occupied else .28)+.05*pulse)
         if occupied:
             return
@@ -884,8 +931,8 @@ class Game:
             for sx in (-1,1):
                 for sy in (-1,1):
                     a=(px+sx*16*scale,py+2*scale+sy*13*scale)
-                    line(surf,(65,246,108),a,(px+sx*10*scale,py+2*scale+sy*13*scale),max(1,round(2*scale)))
-                    line(surf,(65,246,108),a,(px+sx*16*scale,py+2*scale+sy*8*scale),max(1,round(2*scale)))
+                    line(surf,self.goal_color,a,(px+sx*10*scale,py+2*scale+sy*13*scale),max(1,round(2*scale)))
+                    line(surf,self.goal_color,a,(px+sx*16*scale,py+2*scale+sy*8*scale),max(1,round(2*scale)))
             d=max(3,round(10*scale))
             pg.draw.rect(surf,(70,223,103),(round(px-d/2),round(py-d/2+2*scale),d,d),1)
             return
@@ -912,7 +959,9 @@ class Game:
             bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
                      if (x+dx,y+dy) in self.walls)
             scale=self.tile_scale
-            im=self._get_scaled(("square_wall",bits),self.metal[f"wall_square_{bits}"],
+            variant=(x*7+y*11+x*y)%3 if self.theme!="obsidian" else 0
+            suffix=f"_v{variant}" if variant else ""
+            im=self._get_scaled(("square_wall",bits,variant),self.metal[f"wall_square_{bits}{suffix}"],
                                 max(1,round(76*scale)),max(1,round(86*scale)))
             px,py=self.project(x,y)
             surf.blit(im,(round(px),round(py)))
@@ -939,7 +988,7 @@ class Game:
         scale = self.tile_scale
         px, py = self.project(cx, cy, 0)
         from crate_effects import crate_glow_color, crate_glow_strength, draw_crate_effect
-        color = crate_glow_color(on_goal)
+        color = crate_glow_color(on_goal, self.theme)
         strength = crate_glow_strength(self.anim_time, gx+gy, on_goal)
 
         # 地面软阴影
@@ -953,7 +1002,7 @@ class Game:
             glow_surf,
             (px, py),
             color,
-            max(5, round((28 if on_goal else 44) * scale)),
+            max(5, round(44 * scale)),
             strength=strength,
         )
 
@@ -963,7 +1012,7 @@ class Game:
         h = max(1,round(60*scale))
         im = self._get_scaled(("crate", key), self.crate_sprites[key], w, h)
         surf.blit(im, im.get_rect(center=(round(px), round(py))))
-        draw_crate_effect(surf, (px, py), scale, self.anim_time, on_goal, gx+gy)
+        draw_crate_effect(surf, (px, py), scale, self.anim_time, on_goal, gx+gy, self.theme)
 
     def draw_robot(self, surf, glow_surf, gx, gy):
         cx, cy = gx + 0.5, gy + 0.52
@@ -982,8 +1031,8 @@ class Game:
         surf.blit(shadow, (round(px - sw / 2), round(py + 21 * scale)))
 
         # 脚底与面罩青色霓虹微光
-        self.blit_glow(glow_surf, (px, py + 6*scale), CYAN, round(40 * scale), strength=0.28)
-        self.blit_glow(glow_surf, (px, py - 34 * scale + bob), CYAN, round(24 * scale), strength=0.22)
+        self.blit_glow(glow_surf, (px, py + 6*scale), self.accent, round(40 * scale), strength=0.28)
+        self.blit_glow(glow_surf, (px, py - 34 * scale + bob), self.accent, round(24 * scale), strength=0.22)
 
         key = (self.facing, self.pushing)
         w = max(1,round(68*scale))
@@ -1187,9 +1236,9 @@ class Game:
 
         # 9. 底部 3D 物理按钮
         mouse = self.mousepos()
-        labels = ["[UNDO]", "[RESET]", "[LEVELS]"]
-        hints = ["Z", "R", "ESC"]
-        colors = [CYAN, AMBER, GREEN]
+        labels = ["[UNDO]", "[RESET]", "[LEVELS]", "切换主题"]
+        hints = ["Z", "R", "ESC", "T"]
+        colors = [self.accent, AMBER, self.goal_color, self.accent]
         for i, rect in enumerate(self.buttons):
             hov = rect.collidepoint(mouse) and not self.menu and not self.won
             prs = (self.pressed_btn == i and hov) or self.key_flash[i] > 0
@@ -1287,7 +1336,7 @@ class Game:
         self.anim_time += dt
         if self.move_anim < 1.0:
             self.move_anim = min(1.0, self.move_anim + dt / 0.11)
-        for i in range(3):
+        for i in range(len(self.key_flash)):
             if self.key_flash[i] > 0:
                 self.key_flash[i] = max(0.0, self.key_flash[i] - dt)
         alive = []
@@ -1334,6 +1383,8 @@ class Game:
                     elif e.key == pg.K_r:
                         self.load()
                         self.key_flash[1] = 0.14
+                    elif e.key == pg.K_t:
+                        self.toggle_theme()
                     elif e.key in (pg.K_UP, pg.K_DOWN, pg.K_LEFT, pg.K_RIGHT):
                         dx, dy = {
                             pg.K_UP: (0, -1),
@@ -1375,6 +1426,8 @@ class Game:
                                 self.load()
                             elif idx == 2:
                                 self.open_menu()
+                            elif idx == 3:
+                                self.toggle_theme()
             self.step_animations(dt)
             self.draw()
         pg.quit()

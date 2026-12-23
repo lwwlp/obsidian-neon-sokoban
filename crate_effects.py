@@ -6,7 +6,11 @@ CRYSTAL_BLUE = (76, 155, 255)
 CRYSTAL_GREEN = (52, 255, 153)
 
 
-def crate_glow_color(on_goal):
+def crate_glow_color(on_goal, theme="obsidian"):
+    if theme == "lava":
+        return (52, 228, 255) if on_goal else (255, 120, 30)
+    if theme == "deep":
+        return (52, 255, 153) if on_goal else (25, 182, 255)
     return CRYSTAL_GREEN if on_goal else CRYSTAL_BLUE
 
 
@@ -16,12 +20,16 @@ def crate_glow_strength(time, phase=0, on_goal=False):
     return .24 + round(pulse*12)*.035
 
 
-def draw_crate_effect(surface, center, scale, time, on_goal, phase=0):
+def draw_crate_effect(surface, center, scale, time, on_goal, phase=0, theme="obsidian"):
     side = max(4, round(72*scale))
     k = side/72
     layer = pg.Surface((side, side), pg.SRCALPHA)
     t = time + phase*.13
     tint = (128, 255, 190) if on_goal else (143, 216, 255)
+    if theme == "lava":
+        tint = (130, 240, 255) if on_goal else (255, 194, 105)
+    elif theme == "deep":
+        tint = (128, 255, 190) if on_goal else (110, 240, 255)
     pulse = .5 + .5*math.sin(t*(2.8 if on_goal else 2.1))
 
     def p(x, y):

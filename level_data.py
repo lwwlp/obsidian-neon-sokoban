@@ -3,7 +3,7 @@ from collections import deque
 from pathlib import Path
 import json
 
-RECORDS=json.loads(Path(__file__).with_name("levels_original.json").read_text(encoding="utf-8"))
+RECORDS=json.loads((Path(__file__).resolve().parent/"data"/"levels_original.json").read_text(encoding="utf-8"))
 LEVELS=[r["rows"] for r in RECORDS]
 LEVEL_NAMES=[f'原版 {r["original_number"]:02d}' for r in RECORDS]
 PUSH_BOUNDS=[r["push_lower_bound"] for r in RECORDS]
