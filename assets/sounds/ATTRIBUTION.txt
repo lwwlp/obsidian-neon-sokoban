@@ -1,0 +1,18 @@
+Game sound effects
+
+All included sound assets come from Kenney's free audio packs and are licensed CC0 1.0.
+Official pack pages:
+- Interface Sounds: https://kenney.nl/assets/interface-sounds
+- Impact Sounds: https://kenney.nl/assets/impact-sounds
+- Sci-Fi Sounds: https://kenney.nl/assets/sci-fi-sounds
+
+Selected files:
+- ui_click.ogg: Interface Sounds / click_001.ogg
+- ui_confirm.ogg: Interface Sounds / confirmation_001.ogg
+- ui_back.ogg: Interface Sounds / back_001.ogg
+- crate_goal.ogg: Interface Sounds / glass_001.ogg
+- move_step.ogg: Impact Sounds / footstep_concrete_001.ogg
+- crate_push.ogg: Impact Sounds / impactMetal_medium_001.ogg
+
+License: Creative Commons Zero 1.0 Universal (CC0 1.0).
+Attribution to Kenney (www.kenney.nl) is optional.

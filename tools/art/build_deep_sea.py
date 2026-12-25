@@ -2,7 +2,7 @@
 from pathlib import Path
 import random
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT=Path(__file__).resolve().parents[2]/"assets"
 SOURCE=ROOT/"deep_source"
@@ -26,12 +26,22 @@ def build():
     w,h=atlas.size
     stone=atlas.crop((3,3,w//2-3,h-3))
     floor=atlas.crop((w//2+4,3,w-4,h-3))
+    # Keep a restrained, single-hue floor so crates and goals stand out.
+    tile=floor.resize((228,228),Image.Resampling.LANCZOS)
+    rgb=np.asarray(tile).astype(float)
+    lum=.25*rgb[:,:,0]+.55*rgb[:,:,1]+.20*rgb[:,:,2]
+    tint=np.stack((8+lum*.45,20+lum*.65,22+lum*.65),axis=2)
+    tile=Image.fromarray(np.clip(tint,0,255).astype("uint8"),"RGB")
+    mask=Image.new("L",tile.size)
+    ImageDraw.Draw(mask).rounded_rectangle((13,13,214,214),radius=7,fill=230)
+    mask=mask.filter(ImageFilter.GaussianBlur(3))
+    tile=Image.composite(Image.new("RGB",tile.size,(19,43,45)),tile,mask)
     for i in range(4):
-        im=floor
+        im=tile
         if i==1: im=im.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
         if i==2: im=im.transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         if i==3: im=im.transpose(Image.Transpose.ROTATE_180)
-        im.resize((228,228),Image.Resampling.LANCZOS).save(OUT/f"floor_{i}.png")
+        im.save(OUT/f"floor_{i}.png")
     for bits in range(16):
         original=Image.open(ROOT/"metal"/f"wall_square_{bits}.png").convert("RGBA")
         a=np.asarray(original).astype(float)

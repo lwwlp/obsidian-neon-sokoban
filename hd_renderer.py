@@ -1,6 +1,7 @@
 """Native-pixel renderer for resizable and 1080p game windows."""
 import math
 import pygame as pg
+from robot_pod import pose, draw_eyes, ROBOT_SIZE, CRATE_SIZE
 
 CYAN=(72,232,255)
 GREEN=(56,255,148)
@@ -87,7 +88,7 @@ class HDRenderer:
         for x,y in g.walls:
             bits=sum(1<<i for i,(dx,dy) in enumerate(((0,-1),(1,0),(0,1),(-1,0)))
                      if (x+dx,y+dy) in g.walls)
-            variant=(x*7+y*11+x*y)%3 if g.theme!="obsidian" else 0
+            variant=(x*7+y*11+x*y)%3
             suffix=f"_v{variant}" if variant else ""
             square=g.metal.get(f"wall_square_{bits}{suffix}")
             src=square or g.metal.get(f"wall_{bits}")
@@ -122,19 +123,27 @@ class HDRenderer:
         from crate_effects import crate_glow_color, crate_glow_strength, draw_crate_effect
         self.shadow(s,(px,py+10*k),59*k,14*k)
         self.glow(g,s,(px,py),crate_glow_color(on_goal,g.theme),max(5,round(44*k)),
-                  crate_glow_strength(g.anim_time,x+y,on_goal))
+                  crate_glow_strength(g.anim_time,x+y,on_goal,g.theme))
         # Keep the entire sprite inside the projected floor cell.
-        self.blit(s,g.crate_sprites["green" if on_goal else "blue"],(px-30*k,py-30*k,60*k,60*k))
+        half=CRATE_SIZE/2
+        self.blit(s,g.crate_sprites["green" if on_goal else "blue"],
+                  (px-half*k,py-half*k,CRATE_SIZE*k,CRATE_SIZE*k))
         draw_crate_effect(s,self.point((px,py)),k*self.scale,g.anim_time,on_goal,x+y,g.theme)
 
     def robot(self,g,s,x,y):
         px,py=g.project(x+.5,y+.52)
         k=g.tile_scale
-        bob=math.sin(g.anim_time*4.5)*1.6*k
-        self.shadow(s,(px,py+26*k),48*k,10*k)
-        self.glow(g,s,(px,py+6*k),g.accent,max(5,round(40*k)),.28)
+        (cx,cy),jets,pulse=pose(g.anim_time,g.facing,g.pushing,g.move_anim)
+        self.shadow(s,(px,py+25*k),52*k,12*k)
+        self.glow(g,s,(px,py+10*k),g.accent,max(5,round(33*k)),.18)
+        strength=round((.10+.16*pulse)*20)/20
+        for jx,jy in jets:
+            self.glow(g,s,(px+jx*k,py+jy*k),CYAN,max(3,round(12*k)),strength)
         src=g.robot_sprites[g.facing,g.pushing]
-        self.blit(s,src,(px-34*k,py+26*k+bob-64*k,68*k,64*k))
+        half=ROBOT_SIZE/2
+        self.blit(s,src,(px+(cx-half)*k,py+(cy-half)*k,ROBOT_SIZE*k,ROBOT_SIZE*k))
+        draw_eyes(s,self.point((px+cx*k,py+cy*k)),ROBOT_SIZE*k*self.scale,
+                  g.facing,g.anim_time)
 
     def shadow(self,s,center,width,height):
         w=max(2,round(width*self.scale))
@@ -185,10 +194,13 @@ class HDRenderer:
         L(f"{g.moves:02d}",(504,30),34,g.accent)
         L(f"箱数 {len(g.boxes)}",(550,42),15,DIM)
         r=self.rect((622,36,152,30))
-        pg.draw.rect(s,(38,26,12),r,border_radius=max(1,round(5*self.scale)))
-        pg.draw.rect(s,(188,102,22),r,max(1,round(2*self.scale)),border_radius=max(1,round(5*self.scale)))
+        score_col=g.accent if g.theme in ("matrix","steel") else AMBER
+        score_bg=(12,27,38) if g.theme=="matrix" else ((23,32,37) if g.theme=="steel" else (38,26,12))
+        pg.draw.rect(s,score_bg,r,border_radius=max(1,round(5*self.scale)))
+        pg.draw.rect(s,score_col if g.theme in ("matrix","steel") else (188,102,22),r,
+                     max(1,round(2*self.scale)),border_radius=max(1,round(5*self.scale)))
         best=g.best_scores.get(g.level)
-        L(f"最佳步数 {best if best is not None else '--'}",(698,51),14,AMBER,center=True)
+        L(f"最佳步数 {best if best is not None else '--'}",(698,51),14,score_col,center=True)
         done=len(g.boxes & g.goals); total=len(g.goals)
         L("归位",(1092,38),18,DIM,right=True)
         L(f"{done}/{total}",(1152,34),24,g.goal_color if done==total else g.accent,right=True)
@@ -260,7 +272,7 @@ class HDRenderer:
         for p in g.particles:
             pg.draw.circle(s,p["color"],self.point((p["x"],p["y"])),max(1,round(p["size"]*self.scale*p["life"]/p["max_life"])))
         self.hud(g,s)
-        for r,title,hint in zip(g.buttons,("UNDO","RESET","LEVELS","THEME"),("Z","R","ESC","T")):
+        for r,title,hint in zip(g.buttons,("UNDO","RESET","LEVELS","THEME","主菜单"),("Z","R","ESC","T","M")):
             self.button(g,s,r,title,hint,hover=r.collidepoint(g.mousepos()),pressed=g.pressed_btn==g.buttons.index(r))
         if g.menu or g.won:
             self.modal(g,s)
