@@ -17,6 +17,8 @@ class HDRenderer:
         self.board_key=None
         self.floor=None
         self.back=None
+        self.side_key=None
+        self.side_surface=None
 
     def setup(self,size):
         if size==self.size:
@@ -28,6 +30,8 @@ class HDRenderer:
         self.oy=(h-780*self.scale)/2
         self.cache.clear()
         self.board_key=None
+        self.side_key=None
+        self.side_surface=None
 
     def point(self,p):
         return round(self.ox+p[0]*self.scale),round(self.oy+p[1]*self.scale)
@@ -43,6 +47,79 @@ class HDRenderer:
         if key not in self.cache:
             self.cache[key]=pg.transform.smoothscale(src,size)
         return self.cache[key]
+
+    def side_wings(self,g,s):
+        margin=round(self.ox)
+        if margin<52:
+            return
+        key=(self.size,g.theme,g.accent,g.goal_color)
+        if key!=self.side_key:
+            self.side_key=key
+            self.side_surface=pg.Surface(self.size,pg.SRCALPHA)
+            layer=self.side_surface
+            w,h=self.size
+            k=self.scale
+            wing_w=min(margin-10,round(88*k))
+            top=max(8,round(self.oy+8*k))
+            bottom=min(h-8,round(self.oy+772*k))
+            wing_h=max(1,bottom-top)
+
+            for side in ("left","right"):
+                x=6 if side=="left" else w-wing_w-6
+                rect=pg.Rect(x,top,wing_w,wing_h)
+                cut=max(5,round(12*k))
+                pts=((rect.left+cut,rect.top),(rect.right-cut,rect.top),
+                     (rect.right,rect.top+cut),(rect.right,rect.bottom-cut),
+                     (rect.right-cut,rect.bottom),(rect.left+cut,rect.bottom),
+                     (rect.left,rect.bottom-cut),(rect.left,rect.top+cut))
+                pg.draw.polygon(layer,(8,16,23,210),pts)
+                pg.draw.polygon(layer,(51,78,91,230),pts,max(1,round(k*1.4)))
+                inner=rect.inflate(-round(8*k),-round(8*k))
+                pg.draw.rect(layer,(20,36,46,125),inner,max(1,round(k)),border_radius=max(4,round(9*k)))
+
+                inward=rect.right-round(5*k) if side=="left" else rect.left+round(5*k)
+                rail_color=(*g.accent,150)
+                pg.draw.line(layer,rail_color,(inward,top+round(34*k)),
+                             (inward,bottom-round(34*k)),max(1,round(2*k)))
+                for yy in (top+round(26*k),bottom-round(26*k)):
+                    pg.draw.line(layer,(*g.goal_color,170),(x+round(17*k),yy),
+                                 (x+wing_w-round(17*k),yy),max(1,round(2*k)))
+
+                module_w=max(12,wing_w-round(22*k))
+                module_h=max(38,round(86*k))
+                centers=(top+round(wing_h*.22),top+round(wing_h*.50),top+round(wing_h*.78))
+                for index,cy in enumerate(centers):
+                    module=pg.Rect(0,0,module_w,module_h)
+                    module.center=(rect.centerx,cy)
+                    pg.draw.rect(layer,(7,17,25,225),module,border_radius=max(5,round(8*k)))
+                    pg.draw.rect(layer,(47,75,90,220),module,max(1,round(k)),border_radius=max(5,round(8*k)))
+                    edge_x=module.left+round(8*k) if side=="left" else module.right-round(8*k)
+                    for tick in range(5):
+                        ty=module.top+round((16+tick*11)*k)
+                        pg.draw.rect(layer,(*AMBER,205),(edge_x,ty,max(2,round(4*k)),max(2,round(5*k))),
+                                     border_radius=max(1,round(k)))
+                    cx=module.centerx+round((8 if side=="left" else -8)*k)
+                    if index==1:
+                        size=min(module_h-round(10*k),module_w-round(20*k),round(46*k))
+                        crate=g.crate_sprites.get("blue")
+                        if crate and size>0:
+                            icon=self.image(crate,(size,size))
+                            layer.blit(icon,icon.get_rect(center=(cx,cy)))
+                    else:
+                        r=max(5,round(13*k))
+                        diamond=((cx,cy-r),(cx+r,cy),(cx,cy+r),(cx-r,cy))
+                        pg.draw.polygon(layer,(*g.accent,45),diamond)
+                        pg.draw.polygon(layer,(*g.accent,205),diamond,max(1,round(2*k)))
+                        dot=pg.Rect(0,0,max(3,round(7*k)),max(3,round(7*k)))
+                        dot.center=(cx,cy)
+                        pg.draw.rect(layer,(*g.goal_color,220),dot,border_radius=max(1,round(k)))
+
+                for n in range(3):
+                    yy=top+round((wing_h*(n+1)/4))
+                    pg.draw.line(layer,(68,100,115,150),(x+round(17*k),yy),
+                                 (x+wing_w-round(17*k),yy),max(1,round(k)))
+
+        s.blit(self.side_surface,(0,0))
 
     def blit(self,s,src,rect):
         r=self.rect(rect)
@@ -241,6 +318,7 @@ class HDRenderer:
         self.setup(s.get_size())
         self.board(g)
         s.blit(self.back,(0,0))
+        self.side_wings(g,s)
         if g.theme=="deep":
             # Slow suspended motes, kept away from the HUD.
             for i in range(24):
