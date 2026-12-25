@@ -59,6 +59,14 @@ ICON_BUTTONS = (
     ("fullscreen", (1143, 94), 20),
 )
 
+# Per-theme vertical offset (deep, lava, matrix artwork sits ~9px lower than steel).
+THEME_OFFSET_Y = {
+    "steel": 0,
+    "deep": 9,
+    "lava": 9,
+    "matrix": 9,
+}
+
 
 def _rgba(color, alpha):
     return (color[0], color[1], color[2], max(0, min(255, int(alpha))))
@@ -103,6 +111,8 @@ class GameMenu:
         self._total_levels = self._get_total_levels()
         self.bg_art = None
         self.blur_art = None
+        self.theme_bg_art = {}
+        self.theme_blur_art = {}
         self._load_art()
 
     @staticmethod
@@ -124,6 +134,15 @@ class GameMenu:
         if blur_path.exists():
             im = pg.image.load(str(blur_path))
             self.blur_art = im.convert() if has_display else im
+        for theme in ("lava", "deep", "matrix"):
+            themed_bg = ASSETS / "ui" / f"menu_{theme}_bg.png"
+            themed_blur = ASSETS / "ui" / f"menu_{theme}_blur.png"
+            if themed_bg.exists():
+                im = pg.image.load(str(themed_bg))
+                self.theme_bg_art[theme] = im.convert() if has_display else im
+            if themed_blur.exists():
+                im = pg.image.load(str(themed_blur))
+                self.theme_blur_art[theme] = im.convert() if has_display else im
 
     def show(self, page):
         if self.page == "create" and not self.game.headless:
@@ -174,15 +193,18 @@ class GameMenu:
 
     def _draw_main(self, surf, mouse, t):
         g = self.game
-        if self.bg_art:
-            surf.blit(self.bg_art, (0, 0))
+        theme_bg = self.theme_bg_art.get(g.theme, self.bg_art)
+        if theme_bg:
+            surf.blit(theme_bg, (0, 0))
         else:
             surf.blit(g.bg_cache, (0, 0))
+
+        oy = THEME_OFFSET_Y.get(g.theme, 0)
 
         # Subtle breathing glow around the central hologram cube.
         pulse = 0.5 + 0.5 * math.sin(t * 2.2)
         cube_glow = g.get_glow(CYAN, 118, 0.08 + 0.06 * pulse)
-        surf.blit(cube_glow, cube_glow.get_rect(center=(596, 458)), special_flags=pg.BLEND_RGBA_ADD)
+        surf.blit(cube_glow, cube_glow.get_rect(center=(596, 458 + oy)), special_flags=pg.BLEND_RGBA_ADD)
 
         # Dynamic commander name inside the left card's clean dark slot.
         active = g.profiles.active
@@ -190,22 +212,24 @@ class GameMenu:
         # Shrink font smoothly for long names so it always fits inside the card.
         fsize = 28 if len(name) <= 5 else (23 if len(name) <= 8 else (19 if len(name) <= 12 else 16))
         f = g.font(fsize, True)
+        name_cx, name_cy = (128, 220 + oy) if oy == 0 else (127, 228)
         sh = f.render(name, True, (3, 10, 22))
-        surf.blit(sh, sh.get_rect(center=(128, 222)))
+        surf.blit(sh, sh.get_rect(center=(name_cx, name_cy + 2)))
         im = f.render(name, True, WHITE if active else AMBER)
-        surf.blit(im, im.get_rect(center=(128, 220)))
+        surf.blit(im, im.get_rect(center=(name_cx, name_cy)))
 
         # If no profile exists yet, overlay the bottom status row clearly.
         if not active:
             patch = pg.Surface((120, 30), pg.SRCALPHA)
             pg.draw.rect(patch, (7, 25, 48, 240), patch.get_rect(), border_radius=6)
-            surf.blit(patch, (78, 248))
-            pg.draw.circle(surf, AMBER, (181, 263), 8)
-            g.label(surf, "请新建档案", (124, 263), 13, AMBER, center=True, shadow=False)
+            surf.blit(patch, (78, 248 + oy))
+            pg.draw.circle(surf, AMBER, (181, 263 + oy), 8)
+            g.label(surf, "请新建档案", (124, 263 + oy), 13, AMBER, center=True, shadow=False)
 
         # Main 5 perspective button hotspots + glow highlight.
         overlay = pg.Surface((1200, 780), pg.SRCALPHA)
-        for i, (action, color, poly) in enumerate(MAIN_BUTTONS):
+        for i, (action, color, base_poly) in enumerate(MAIN_BUTTONS):
+            poly = tuple((px, py + oy) for px, py in base_poly)
             xs = [p[0] for p in poly]
             ys = [p[1] for p in poly]
             hit = pg.Rect(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys))
@@ -225,7 +249,8 @@ class GameMenu:
                 overlay.blit(pg.transform.smoothscale(aa, (bw, bh)), (bx, by))
 
         # Top-right circular shortcut buttons.
-        for action, (cx, cy), r in ICON_BUTTONS:
+        for action, (cx, base_cy), r in ICON_BUTTONS:
+            cy = base_cy + oy
             hit = pg.Rect(cx - r, cy - r, r * 2, r * 2)
             self.actions.append((hit, action))
             if hit.collidepoint(mouse):
@@ -276,8 +301,9 @@ class GameMenu:
 
     def _draw_subpage(self, surf, mouse, t):
         g = self.game
-        if self.blur_art:
-            surf.blit(self.blur_art, (0, 0))
+        theme_bg = self.theme_blur_art.get(g.theme, self.blur_art)
+        if theme_bg:
+            surf.blit(theme_bg, (0, 0))
         else:
             surf.blit(g.bg_cache, (0, 0))
 
@@ -293,7 +319,7 @@ class GameMenu:
             "exit": "退出指挥舱",
             "help": "操作说明",
         }
-        g.label(surf, "兔司令 · 钢铁工坊", (600, 118), 12, AMBER, center=True)
+        g.label(surf, f"兔司令 · {g.theme_title}", (600, 118), 12, AMBER, center=True)
         g.label(surf, titles[self.page], (600, 158), 28, WHITE, center=True)
         pg.draw.line(surf, _mix((20, 40, 64), border, 0.65), (390, 192), (810, 192), 1)
 
