@@ -269,7 +269,9 @@ class HDRenderer:
         L(g.theme_title,(134,66),12,DIM)
         L("步数",(422,39),20,WHITE)
         L(f"{g.moves:02d}",(504,30),34,g.accent)
-        L(f"箱数 {len(g.boxes)}",(550,42),15,DIM)
+        # Keep the box count on a separate lower row; three-digit move counts
+        # otherwise collide with it in the center header.
+        L(f"箱数 {len(g.boxes)}",(610,72),14,DIM,right=True)
         r=self.rect((622,36,152,30))
         score_col=g.accent if g.theme in ("matrix","steel") else AMBER
         score_bg=(12,27,38) if g.theme=="matrix" else ((23,32,37) if g.theme=="steel" else (38,26,12))
