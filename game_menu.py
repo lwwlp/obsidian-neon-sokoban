@@ -180,6 +180,16 @@ class GameMenu:
             return "未创建档案"
         scores = profile.get("scores") or {}
         cleared = len(scores)
+        pack_scores = profile.get("pack_scores") or {}
+        mb_cleared = len(pack_scores.get("microban") or {})
+        try:
+            from level_data import PACKS
+            orig_total = len(PACKS["original"]["levels"])
+            mb_total = len(PACKS["microban"]["levels"])
+        except Exception:
+            orig_total, mb_total = self._total_levels, 155
+        if mb_cleared > 0:
+            return f"原版 {cleared}/{orig_total} · 精选 {mb_cleared}/{mb_total}"
         game_state = profile.get("game") or {}
         cur_level = None
         if isinstance(game_state, dict) and "level" in game_state:
@@ -188,8 +198,10 @@ class GameMenu:
             except (TypeError, ValueError):
                 cur_level = None
         if cur_level:
-            return f"已通关 {cleared}/{self._total_levels} · 第 {cur_level} 关"
-        return f"已通关 {cleared}/{self._total_levels} 关"
+            cur_pack = game_state.get("pack", "original") if isinstance(game_state, dict) else "original"
+            prefix = "精选" if cur_pack == "microban" else "原版"
+            return f"原版 {cleared}/{orig_total} · {prefix}第 {cur_level} 关"
+        return f"原版 {cleared}/{orig_total} · 精选 {mb_cleared}/{mb_total}"
 
     def _draw_main(self, surf, mouse, t):
         g = self.game

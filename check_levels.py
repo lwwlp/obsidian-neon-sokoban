@@ -3,7 +3,7 @@ import argparse
 from collections import deque
 import heapq
 from itertools import count
-from level_data import LEVELS, RECORDS, decode, DIRECTIONS
+from level_data import LEVELS, PACK_ORDER, PACKS, RECORDS, decode, DIRECTIONS
 
 
 def search(rows, limit=10000):
@@ -70,11 +70,20 @@ if __name__=="__main__":
     assert len(LEVELS)==50
     assert sorted(r["original_number"] for r in RECORDS)==list(range(1,51))
     assert [r["difficulty"] for r in RECORDS]==sorted(r["difficulty"] for r in RECORDS)
-    for i,rows in enumerate(LEVELS):
-        walls,floor,boxes,goals,player=decode(rows)
-        assert len(set(map(len,rows)))==1
-        assert len(boxes)==len(goals)>0 and player in floor and boxes|goals <= floor
-        if i<args.solve:
-            solved,states=search(rows,args.limit)
-            print(i+1,"solved" if solved else "search limit or exhausted",states)
-    print("50 map structures OK")
+    total=0
+    for pid in PACK_ORDER:
+        pack=PACKS[pid]
+        levels=pack["levels"]
+        records=pack["records"]
+        assert len(levels)==len(records)>0
+        assert sorted(r["original_number"] for r in records)==list(range(1,len(records)+1))
+        for i,rows in enumerate(levels):
+            walls,floor,boxes,goals,player=decode(rows)
+            assert len(set(map(len,rows)))==1
+            assert len(boxes)==len(goals)>0 and player in floor and boxes|goals <= floor
+            if pid=="original" and i<args.solve:
+                solved,states=search(rows,args.limit)
+                print(pid,i+1,"solved" if solved else "search limit or exhausted",states)
+        total+=len(levels)
+        print(f"{pack['name']}: {len(levels)} map structures OK")
+    print(f"All {total} map structures OK")

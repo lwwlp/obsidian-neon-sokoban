@@ -264,9 +264,9 @@ class HDRenderer:
 
     def hud(self,g,s):
         L=lambda text,pos,size,color,**kw:self.label(g,s,text,pos,size,color,**kw)
-        from level_data import LEVEL_NAMES
-        L(f"关卡 {g.level+1:02d} · {LEVEL_NAMES[g.level]}",(48,38),20,g.accent)
-        L(g.theme_title,(134,66),12,DIM)
+        names=g.pack_names()
+        L(f"关卡 {g.level+1:02d} · {names[g.level]}",(48,38),20,g.accent)
+        L(f"{g.theme_title} · {g.pack_meta()['short_name']}",(134,66),12,DIM)
         L("步数",(422,39),20,WHITE)
         L(f"{g.moves:02d}",(504,30),34,g.accent)
         # Keep the box count on a separate lower row; three-digit move counts
@@ -291,30 +291,39 @@ class HDRenderer:
     def modal(self,g,s):
         overlay=pg.Surface(self.size,pg.SRCALPHA)
         overlay.fill((3,8,13,196)); s.blit(overlay,(0,0))
-        r=self.rect((250,190,700,400) if g.menu and not g.won else (356,226,488,300))
+        r=self.rect((250,158,700,456) if g.menu and not g.won else (356,226,488,300))
         pg.draw.rect(s,(16,28,37),r,border_radius=round(14*self.scale))
         pg.draw.rect(s,g.accent,r,max(1,round(2*self.scale)),border_radius=round(14*self.scale))
         L=lambda text,pos,size,color:self.label(g,s,text,pos,size,color,center=True)
         if g.won:
-            from level_data import PUSH_BOUNDS, LEVELS
+            bounds=g.pack_bounds()
+            levels=g.pack_levels()
             L("核心已稳定",(600,282),30,g.goal_color)
-            L(f"步数 {g.moves} / 推箱下界 {PUSH_BOUNDS[g.level]}",(600,336),17,g.accent)
-            self.button(g,s,pg.Rect(476,386,248,46),"关卡列表" if g.level==len(LEVELS)-1 else "NEXT LEVEL","回车")
+            L(f"步数 {g.moves} / 推箱下界 {bounds[g.level]}",(600,336),17,g.accent)
+            self.button(g,s,pg.Rect(476,386,248,46),"关卡列表" if g.level==len(levels)-1 else "NEXT LEVEL","回车")
             L("按 Esc 重玩本关",(600,482),14,DIM)
         else:
-            from level_data import LEVEL_NAMES, LEVELS
-            L("选择关卡",(600,230),28,g.accent)
+            from level_data import PACK_ORDER, PACKS
+            mp=PACKS[g.menu_pack]
+            levels=mp["levels"]
+            names=mp["names"]
+            scores=g.pack_scores(g.menu_pack)
+            L("选择关卡",(600,192),26,g.accent)
+            for pid in PACK_ORDER:
+                pr=g.pack_tab_button(pid)
+                active=(pid==g.menu_pack)
+                self.button(g,s,pr,PACKS[pid]["name"],"",hover=active or pr.collidepoint(g.mousepos()),pressed=active)
             for slot in range(10):
                 i=g.menu_page*10+slot
-                if i>=len(LEVELS): break
+                if i>=len(levels): break
                 r=g.level_button(slot)
-                self.button(g,s,r,f"第 {i+1:02d} 关",str((slot+1)%10))
-                best=g.best_scores.get(i)
-                L(f"最佳 {best}" if best is not None else LEVEL_NAMES[i],(r.centerx,r.bottom+12),12,DIM)
+                self.button(g,s,r,f"第 {i+1:02d} 关",str((slot+1)%10),hover=(g.menu_pack==g.pack and i==g.level))
+                best=scores.get(i)
+                L(f"最佳 {best}" if best is not None else names[i],(r.centerx,r.bottom+12),12,AMBER if best is not None else DIM)
             a,b=g.page_buttons()
             self.button(g,s,a,"上一页","←"); self.button(g,s,b,"下一页","→")
-            L(f"第 {g.menu_page+1} / {(len(LEVELS)+9)//10} 页",(600,508),18,g.accent)
-            L("方向键翻页 · 数字选关 · Esc 关闭",(600,558),14,DIM)
+            L(f"第 {g.menu_page+1} / {(len(levels)+9)//10} 页",(600,520),18,g.accent)
+            L("Tab 切换关卡包 · 方向键翻页 · 数字选关 · Esc 关闭",(600,574),13,DIM)
 
     def render(self,g,s):
         self.setup(s.get_size())

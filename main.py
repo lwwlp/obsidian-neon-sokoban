@@ -43,7 +43,7 @@ DEFAULT_THEME = "lava"
 
 # ---------------------------------------------------------------------------
 # Original collection, sorted by estimated difficulty.
-from level_data import LEVELS, GOALS, LEVEL_NAMES, PUSH_BOUNDS
+from level_data import LEVELS, GOALS, LEVEL_NAMES, PUSH_BOUNDS, PACK_ORDER, PACKS, get_pack
 from level_data import decode
 
 # ---------------------------------------------------------------------------
@@ -491,6 +491,8 @@ class Game:
         self.theme_title = "熔岩核心"
 
         self.profiles = ProfileStore(SAVE_ROOT / "saves" / "profiles.json", SAVE_FILE)
+        self.pack = "original"
+        self.menu_pack = "original"
         self.best_scores = self._profile_scores()
 
         self.level = 0
@@ -609,18 +611,45 @@ class Game:
         self._save_theme()
         self.sfx.play("click")
 
-    def _profile_scores(self):
+    def pack_meta(self, pack_id=None):
+        return get_pack(self.pack if pack_id is None else pack_id)
+
+    def pack_levels(self, pack_id=None):
+        return self.pack_meta(pack_id)["levels"]
+
+    def pack_names(self, pack_id=None):
+        return self.pack_meta(pack_id)["names"]
+
+    def pack_bounds(self, pack_id=None):
+        return self.pack_meta(pack_id)["push_bounds"]
+
+    def pack_scores(self, pack_id=None):
+        pid = self.pack if pack_id is None else pack_id
         profile = self.profiles.active
-        return {int(k): int(v) for k, v in profile["scores"].items()} if profile else {}
+        if not profile:
+            return {}
+        if pid == "original":
+            raw = profile.get("scores") or {}
+        else:
+            raw = (profile.get("pack_scores") or {}).get(pid) or {}
+        return {int(k): int(v) for k, v in raw.items()}
+
+    def _profile_scores(self):
+        return self.pack_scores(self.pack)
 
     def _save_best_scores(self):
         if self.profiles.active:
-            self.profiles.active["scores"] = {str(k): v for k, v in self.best_scores.items()}
+            data = {str(k): v for k, v in self.best_scores.items()}
+            if self.pack == "original":
+                self.profiles.active["scores"] = data
+            else:
+                self.profiles.active.setdefault("pack_scores", {})[self.pack] = data
             self.profiles.save()
 
     def _save_game(self):
         if self.profiles.active:
             self.profiles.active["game"] = {
+                "pack": self.pack,
                 "level": self.level, "player": list(self.player),
                 "boxes": [list(p) for p in sorted(self.boxes)], "moves": self.moves,
             }
@@ -632,9 +661,16 @@ class Game:
         if not state:
             return
         try:
+            pack_id = state.get("pack", "original")
+            if pack_id not in PACKS:
+                pack_id = "original"
+            levels = self.pack_levels(pack_id)
             level = int(state["level"])
-            if not 0 <= level < len(LEVELS):
+            if not 0 <= level < len(levels):
                 return
+            self.pack = pack_id
+            self.menu_pack = pack_id
+            self.best_scores = self._profile_scores()
             self.level = level
             self.load()
             player = tuple(state["player"])
@@ -652,6 +688,8 @@ class Game:
     def use_profile(self, key):
         if key is not None:
             self.profiles.select(key)
+        self.pack = "original"
+        self.menu_pack = "original"
         self.best_scores = self._profile_scores()
         self.level = 0
         self.load()
@@ -721,7 +759,7 @@ class Game:
     # 关卡与逻辑
     # ------------------------------------------------------------------
     def load(self):
-        rows = LEVELS[self.level]
+        rows = self.pack_levels()[self.level]
         self.walls,self.floor,self.boxes,self.goals,self.player = decode(rows)
         self.cols = max(map(len,rows))
         self.rows = len(rows)
@@ -1172,7 +1210,8 @@ class Game:
     # ------------------------------------------------------------------
     def draw_hud(self, surf):
         # 左上角：关卡标题与设备状态小图标
-        lvl_name = LEVEL_NAMES[self.level % len(LEVEL_NAMES)]
+        lvl_names = self.pack_names()
+        lvl_name = lvl_names[self.level % len(lvl_names)]
         self.label(surf, f"关卡 {self.level + 1:02d} · {lvl_name}", (48, 38), 20, CYAN)
         # 状态小图标（电池、芯片、信号）
         # 电池
@@ -1399,7 +1438,7 @@ class Game:
         overlay.fill((3, 8, 13, 196))
         s.blit(overlay, (0, 0))
 
-        panel = pg.Rect(250, 190, 700, 400) if self.menu and not self.won else pg.Rect(356, 226, 488, 300)
+        panel = pg.Rect(250, 158, 700, 456) if self.menu and not self.won else pg.Rect(356, 226, 488, 300)
         pts = chamfer_rect_pts(panel, 18)
         polygon(s, (16, 28, 37), pts)
         pg.draw.lines(s, CYAN_SOFT if self.menu else GREEN_SOFT, True, pts, 3)
@@ -1408,58 +1447,84 @@ class Game:
 
         if self.won:
             self.label(s, "核心已稳定", (600, 282), 30, GREEN, center=True)
-            par = PUSH_BOUNDS[self.level]
+            par = self.pack_bounds()[self.level]
             best = self.best_scores.get(self.level, self.moves)
             self.label(s, f"步数 {self.moves}  /  推箱下界 {par}  /  最佳 {best}", (600, 336), 17, CYAN, center=True)
             nxt = pg.Rect(476, 386, 248, 46)
-            title="关卡列表" if self.level==len(LEVELS)-1 else "NEXT LEVEL"
+            title="关卡列表" if self.level==len(self.pack_levels())-1 else "NEXT LEVEL"
             self.draw_3d_button(s, nxt, title, "回车", GREEN, hovered=nxt.collidepoint(mouse))
             self.label(s, "按 Esc 重玩本关", (600, 482), 14, TEXT_DIM, center=True)
         else:
-            self.label(s, "选择关卡", (600, 230), 28, CYAN, center=True)
+            mp = PACKS[self.menu_pack]
+            levels = mp["levels"]
+            names = mp["names"]
+            scores = self.pack_scores(self.menu_pack)
+            self.label(s, "选择关卡", (600, 192), 26, CYAN, center=True)
+            for pid in PACK_ORDER:
+                pr = self.pack_tab_button(pid)
+                col = GREEN if pid == self.menu_pack else CYAN
+                self.draw_3d_button(s, pr, PACKS[pid]["name"], "", col, hovered=pr.collidepoint(mouse))
             start=self.menu_page*10
-            for slot,i in enumerate(range(start,min(start+10,len(LEVELS)))):
+            for slot,i in enumerate(range(start,min(start+10,len(levels)))):
                 br=self.level_button(slot)
-                col = GREEN if i == self.level else CYAN
+                col = GREEN if (self.menu_pack == self.pack and i == self.level) else CYAN
                 self.draw_3d_button(s, br, f"第 {i + 1:02d} 关", str((slot+1)%10), col, hovered=br.collidepoint(mouse))
-                best = self.best_scores.get(i)
-                btxt = f"最佳 {best}" if best is not None else f"原版 {int(LEVEL_NAMES[i][-2:]):02d}"
+                best = scores.get(i)
+                btxt = f"最佳 {best}" if best is not None else names[i]
                 self.label(s, btxt, (br.centerx, br.bottom + 12), 12, AMBER if best is not None else TEXT_DIM, center=True)
             prev,nxt=self.page_buttons()
             self.draw_3d_button(s,prev,"上一页","←",CYAN,hovered=prev.collidepoint(mouse))
             self.draw_3d_button(s,nxt,"下一页","→",CYAN,hovered=nxt.collidepoint(mouse))
-            self.label(s,f"第 {self.menu_page+1} / {(len(LEVELS)+9)//10} 页",(600,508),18,CYAN,center=True)
-            self.label(s,"方向键翻页 · 数字选关 · Esc 关闭",(600,558),14,TEXT_DIM,center=True)
+            self.label(s,f"第 {self.menu_page+1} / {(len(levels)+9)//10} 页",(600,520),18,CYAN,center=True)
+            self.label(s,"Tab 切换关卡包 · 方向键翻页 · 数字选关 · Esc 关闭",(600,574),13,TEXT_DIM,center=True)
+
+    def pack_tab_button(self, pack_id):
+        idx = PACK_ORDER.index(pack_id)
+        return pg.Rect(348 + idx * 260, 218, 244, 38)
 
     def level_button(self, slot):
-        return pg.Rect(273+(slot%5)*132,270+(slot//5)*92,124,46)
+        return pg.Rect(273+(slot%5)*132,282+(slot//5)*92,124,46)
 
     def page_buttons(self):
-        return pg.Rect(352,476,132,42),pg.Rect(716,476,132,42)
+        return pg.Rect(352,488,132,42),pg.Rect(716,488,132,42)
+
+    def set_menu_pack(self, pack_id):
+        if pack_id in PACKS and pack_id != self.menu_pack:
+            self.menu_pack = pack_id
+            self.menu_page = (self.level // 10) if pack_id == self.pack else 0
+            self.sfx.play("click")
 
     def change_page(self, delta):
-        self.menu_page=(self.menu_page+delta)%((len(LEVELS)+9)//10)
+        total = len(self.pack_levels(self.menu_pack))
+        self.menu_page=(self.menu_page+delta)%((total+9)//10)
         self.sfx.play("click")
 
-    def select_level(self, index):
-        if 0<=index<len(LEVELS):
+    def select_level(self, index, pack_id=None):
+        pid = self.menu_pack if pack_id is None else pack_id
+        levels = self.pack_levels(pid)
+        if 0<=index<len(levels):
             self.sfx.play("confirm")
+            if pid != self.pack:
+                self.pack = pid
+                self.best_scores = self._profile_scores()
+            self.menu_pack = pid
             self.level=index
             self.menu=False
             self.load()
             self._save_game()
 
     def open_menu(self):
+        self.menu_pack=self.pack
         self.menu_page=self.level//10
         self.menu=True
         self.sfx.play("click")
 
     def advance_level(self):
-        if self.level==len(LEVELS)-1:
+        if self.level==len(self.pack_levels())-1:
             self.won=False
             self.open_menu()
         else:
-            self.select_level(self.level+1)
+            self.select_level(self.level+1, self.pack)
 
     def mousepos(self):
         if self.headless:
@@ -1524,7 +1589,10 @@ class Game:
                     elif self.won and e.key in (pg.K_RETURN, pg.K_SPACE):
                         self.advance_level()
                     elif self.menu:
-                        if e.key in (pg.K_LEFT,pg.K_UP):
+                        if e.key == pg.K_TAB:
+                            cur_idx = PACK_ORDER.index(self.menu_pack)
+                            self.set_menu_pack(PACK_ORDER[(cur_idx + 1) % len(PACK_ORDER)])
+                        elif e.key in (pg.K_LEFT,pg.K_UP):
                             self.change_page(-1)
                         elif e.key in (pg.K_RIGHT,pg.K_DOWN):
                             self.change_page(1)
@@ -1551,6 +1619,14 @@ class Game:
                         if pg.Rect(476, 386, 248, 46).collidepoint(p):
                             self.advance_level()
                     elif self.menu:
+                        switched = False
+                        for pid in PACK_ORDER:
+                            if self.pack_tab_button(pid).collidepoint(p):
+                                self.set_menu_pack(pid)
+                                switched = True
+                                break
+                        if switched:
+                            continue
                         prev,nxt=self.page_buttons()
                         if prev.collidepoint(p):
                             self.change_page(-1)
