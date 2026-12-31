@@ -1,0 +1,31 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07131d; }
+    #end-title { position: absolute; left: 120px; right: 192px; top: 288px; color: #fff; font-family: "Noto Sans JP", "Microsoft YaHei", sans-serif; font-size: 72px; font-weight: 900; text-align: center; letter-spacing: 0.025em; text-shadow: 0 4px 18px rgba(0,0,0,.5); }
+    #cover-panel { position: absolute; left: 70px; top: 400px; width: 940px; height: 548px; overflow: hidden; background: #10232e; border: 2px solid rgba(68,216,255,.7); box-shadow: 0 24px 60px rgba(0,0,0,.42); }
+    #cover-panel img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    #cta-band { position: absolute; left: 0; right: 0; top: 990px; height: 300px; border-top: 3px solid #43d9ff; background: #0a1b25; box-shadow: 0 -12px 40px rgba(0,0,0,.28); }
+    #level-original { position: absolute; left: 120px; right: 192px; top: 36px; color: #dbf7ff; font-family: "Noto Sans JP", "Microsoft YaHei", sans-serif; font-size: 46px; font-weight: 700; text-align: center; white-space: nowrap; }
+    #level-microban { position: absolute; left: 120px; right: 192px; top: 100px; color: #dbf7ff; font-family: "Noto Sans JP", "Microsoft YaHei", sans-serif; font-size: 46px; font-weight: 700; text-align: center; white-space: nowrap; }
+    #vertical-cta { position: absolute; left: 120px; right: 210px; top: 160px; color: #ffcc6b; font-family: "Noto Sans JP", "Microsoft YaHei", sans-serif; font-size: 62px; font-weight: 900; text-align: center; white-space: nowrap; text-shadow: 0 3px 16px rgba(0,0,0,.46); }
+  </style>
+  <div id="root" data-composition-id="vertical-ending" data-width="1080" data-height="1920" data-composition-variables='[{"id":"brand_line","type":"string","label":"游戏标题","default":"钢铁工坊 · 推箱子"},{"id":"cta_line","type":"string","label":"行动号召","default":"现在出发 · 开始挑战"}]'>
+    <div id="end-title" class="clip" data-start="0" data-duration="3" data-var-text="brand_line">钢铁工坊 · 推箱子</div>
+    <div id="cover-panel" class="clip" data-start="0" data-duration="3"><img id="vertical-cover-image" src="assets/game-cover.png" alt="钢铁工坊：推箱子游戏封面" /></div>
+    <div id="cta-band" class="clip" data-start="0.3" data-duration="2.7">
+      <div id="level-original" class="clip" data-start="0.45" data-duration="2.55">经典原版 50 关</div>
+      <div id="level-microban" class="clip" data-start="0.62" data-duration="2.38">Microban 精选 155 关</div>
+      <div id="vertical-cta" class="clip" data-start="0.95" data-duration="2.05" data-var-text="cta_line">现在出发 · 开始挑战</div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#end-title", { opacity: 0, y: -18 }, { opacity: 1, y: 0, duration: 0.28, ease: "power3.out" }, 0);
+    tl.fromTo("#cover-panel", { scale: 0.96 }, { scale: 1, duration: 0.32, ease: "power3.out" }, 0);
+    tl.fromTo("#cta-band", { y: 300 }, { y: 0, duration: 0.36, ease: "power3.out" }, 0.28);
+    tl.fromTo("#level-original", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.24, ease: "power2.out" }, 0.72);
+    tl.fromTo("#level-microban", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.24, ease: "power2.out" }, 0.89);
+    tl.fromTo("#vertical-cta", { opacity: 0, y: 15, scale: 0.98 }, { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: "power3.out" }, 1.2);
+    window.__timelines["vertical-ending"] = tl;
+  </script>
+</template>

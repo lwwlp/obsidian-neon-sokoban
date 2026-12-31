@@ -1,0 +1,29 @@
+<template>
+  <style>
+    #root { position: absolute; inset: 0; overflow: hidden; background: #07131d; }
+    #puzzle-footage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+    .vertical-label { position: absolute; left: 138px; top: 320px; width: 750px; height: 128px; color: #fff; font-family: "Noto Sans JP", "Microsoft YaHei", sans-serif; font-size: 82px; font-weight: 900; letter-spacing: 0.015em; line-height: 1.18; text-shadow: 0 5px 20px rgba(0,0,0,.74); }
+    .vertical-label .label-text { display: inline-block; }
+    .vertical-rule { position: absolute; left: 0; bottom: -20px; width: 142px; height: 8px; border-radius: 4px; background: #ffb83c; box-shadow: 0 0 20px rgba(255,184,60,.48); transform-origin: left center; }
+  </style>
+  <div id="root" data-composition-id="puzzle-action" data-width="1080" data-height="1920">
+    <video id="puzzle-footage" class="clip" src="assets/rabbit-solving.mp4" playsinline muted data-start="0" data-duration="16.043" data-track-index="0"></video>
+    <div id="hook-label" class="vertical-label clip" data-start="0.15" data-duration="1.8" data-track-index="1"><span class="label-text">能量箱怎么推？</span><span class="vertical-rule"></span></div>
+    <div id="push-label" class="vertical-label clip" data-start="5.25" data-duration="2.15" data-track-index="1"><span class="label-text">推动能量箱</span><span class="vertical-rule"></span></div>
+    <div id="goal-label" class="vertical-label clip" data-start="8.05" data-duration="2.1" data-track-index="1"><span class="label-text">精准归位</span><span class="vertical-rule"></span></div>
+    <div id="world-label" class="vertical-label clip" data-start="11.8" data-duration="2.1" data-track-index="1"><span class="label-text">深空矩阵</span><span class="vertical-rule"></span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    for (const id of ["#hook-label", "#push-label", "#goal-label", "#world-label"]) {
+      const clip = document.querySelector(id);
+      const start = parseFloat(clip.dataset.start);
+      const duration = parseFloat(clip.dataset.duration);
+      tl.fromTo(id + " .label-text", { opacity: 0, y: 34, scale: 0.97 }, { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: "power3.out" }, start);
+      tl.fromTo(id + " .vertical-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.22, ease: "power2.out" }, start + 0.1);
+      tl.to(id + " .label-text", { opacity: 0, y: -12, duration: 0.18, ease: "power2.in" }, start + duration - 0.18);
+      tl.to(id + " .vertical-rule", { scaleX: 0, duration: 0.16, ease: "power2.in" }, start + duration - 0.18);
+    }
+    window.__timelines["puzzle-action"] = tl;
+  </script>
+</template>

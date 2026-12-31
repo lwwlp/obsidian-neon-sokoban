@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { box-sizing: border-box; }
+      html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #07131d; }
+      #root { position: relative; width: 1080px; height: 1920px; overflow: hidden; background: #07131d; font-family: "Noto Sans JP", "Microsoft YaHei", sans-serif; }
+      .scene-host { position: absolute; inset: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="root" data-composition-id="main" data-start="0" data-duration="19.067" data-width="1080" data-height="1920">
+      <div id="puzzle-action" class="scene-host" data-composition-id="puzzle-action" data-composition-src="compositions/puzzle-action.html" data-start="0" data-duration="16.067" data-track-index="0" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <div id="vertical-ending" class="scene-host" data-composition-id="vertical-ending" data-composition-src="compositions/vertical-ending.html" data-start="16.067" data-duration="3" data-track-index="0" data-track-kind="graphics" data-width="1080" data-height="1920"></div>
+      <audio id="promo-score" class="clip" src="assets/promo-score-finale.wav" data-start="0" data-duration="19.067" data-playback-rate="1.04" data-track-index="3" data-volume="1.75" data-fade-in="0.35" data-fade-out="0.7"></audio>
+      <audio id="crate-settle" class="clip" src="assets/crate-settle.wav" data-start="8.05" data-duration="1.04" data-media-start="0.16" data-track-index="2" data-volume="1" data-fade-out="0.35"></audio>
+    </div>
+    <script>
+      window.__timelines["main"] = gsap.timeline({ paused: true });
+    </script>
+  </body>
+</html>
